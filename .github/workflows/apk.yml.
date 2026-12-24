@@ -1,0 +1,40 @@
+name: APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descomprimir
+        shell: bash
+        run: |
+          shopt -s nullglob
+          z=(*.zip)
+          if [ ${#z[@]} -ne 1 ]; then echo "Tiene que haber un solo zip y hay ${#z[@]}."; exit 1; fi
+          unzip -q "${z[0]}" -d app_aura
+          mv app_aura/ancla-android proyecto
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - name: Compilar
+        shell: bash
+        working-directory: proyecto
+        run: gradle :app:assembleDebug --stacktrace 2>&1 | tee ../registro.txt
+      - name: Mostrar el error
+        if: failure()
+        shell: bash
+        run: |
+          { echo '```'; grep -E "^e: |error:|What went wrong|Could not|FAILED|^> " -A2 registro.txt | head -60; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AURA-prueba
+          path: proyecto/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
